@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { applyCsp, checkFiles, checkHtml, checkMeta, CSP_CONTENT, finding, tokenizeHtml, buildCsp, collectCdnUrls, parseRegistry, TransformError } from '../lib/opat-core.mjs';
+import { applyCsp, checkAppsRoot, checkFiles, checkHtml, checkMeta, CSP_CONTENT, finding, tokenizeHtml, buildCsp, collectCdnUrls, parseRegistry, TransformError } from '../lib/opat-core.mjs';
 
 const policy = '<meta http-equiv="Content-Security-Policy" content="' + CSP_CONTENT + '">';
 const page = (content = '', before = '') => '<!doctype html><html><head>' + before + policy +
@@ -130,6 +130,7 @@ for (const [label, html, expected] of [
 
 test('all finding messages use sentence punctuation and no backticks', () => {
   const ruleIds = [
+    'apps-entry-not-allowed', 'speculation-rules',
     'not-utf8', 'charset-not-utf8', 'no-head', 'csp-missing', 'csp-duplicate', 'csp-mismatch',
     'csp-position', 'external-script', 'external-link', 'forbidden-element', 'form-action',
     'cdn-integrity', 'cdn-crossorigin', 'cdn-connect-unknown', 'cdn-connect-no-integrity',
@@ -293,4 +294,48 @@ test('applyCsp permits duplicated unrelated attributes', () => {
     assert.equal(applyCsp(output, options), output);
     assert.deepEqual(checkHtml(output, options), []);
   }
+});
+
+test('apps root permits app folders and a regular apps-index.js', () => {
+  const folder = { name: 'demo', directory: true, file: false };
+  assert.deepEqual(checkAppsRoot([folder]), []);
+  assert.deepEqual(checkAppsRoot([folder, { name: 'apps-index.js', directory: false, file: true }]), []);
+});
+
+for (const [name, file] of [['x.html', true], ['apps-index.json', true], ['apps-index.js', false], ['link', false]]) {
+  test('apps root rejects ' + (file ? 'file ' : 'link ') + name, () => {
+    assert.deepEqual(checkAppsRoot([{ name, directory: false, file }]), [
+      { ...finding('apps-entry-not-allowed', 1, name), path: name },
+    ]);
+    assert.equal(checkAppsRoot([{ name, directory: false, file }])[0].severity, 'error');
+  });
+}
+
+test('apps root findings preserve entry order', () => {
+  assert.deepEqual(checkAppsRoot([
+    { name: 'z.html', directory: false, file: true },
+    { name: 'demo', directory: true, file: false },
+    { name: 'a.html', directory: false, file: true },
+  ]).map(result => result.path), ['z.html', 'a.html']);
+});
+
+for (const [attrs, rejected] of [
+  ['type="speculationrules"', true],
+  ['type="SpeculationRules"', true],
+  ['type=" speculationrules "', true],
+  ['type="\t\n\f\r speculationrules \t\n\f\r"', true],
+  ['type="text/speculationrules"', false],
+  ['type="speculationrules2"', false],
+  ['', false],
+]) {
+  test('speculation rules detection: ' + JSON.stringify(attrs), () => {
+    const results = checkHtml(page('\n<script ' + attrs + '>{}</script>'));
+    assert.deepEqual(results, rejected ? [finding('speculation-rules', 2)] : []);
+    if (rejected) assert.equal(results[0].severity, 'error');
+  });
+}
+
+test('speculation rules retain script body checks', () => {
+  assert.deepEqual(ids(page('<script type="speculationrules">new RTCPeerConnection()</script>')),
+    ['speculation-rules', 'bypass-webrtc']);
 });
