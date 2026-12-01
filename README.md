@@ -11,13 +11,14 @@ A collection of small, AI-generated web applications for anime production, built
 ```text
 index.html          ポータル本体 (アプリ一覧・Information パネル)
 apps/<app_id>/      各アプリ (index.html + meta.json)
-apps/apps-index.js  meta.json から自動生成されるインデックス (手動編集不可)
-scripts/build-index.js  インデックス生成スクリプト (node scripts/build-index.js)
+apps/apps-index.js  meta.json から自動生成されるインデックス (リポジトリには入れない)
+scripts/build-index.js  手元でポータルを見るときに apps/apps-index.js を作るスクリプト (node scripts/build-index.js)
+scripts/build-site.mjs  公開するファイルを集めるスクリプト (公開のワークフローが使う)
 scripts/opat-check.mjs  アプリの検査と CSP の挿入を行うツール (node scripts/opat-check.mjs)
 scripts/cdn-libraries.json  アプリが CDN から読み込めるライブラリの登録表
 ```
 
-`apps/**/meta.json` を変更して `main` に push すると、GitHub Actions が `apps/apps-index.js` を再生成します。
+`main` に push すると、GitHub Actions が検査を行い、`apps/apps-index.js` を作って、ポータル（`index.html`、`info.svg`）と各アプリのフォルダだけを公開します。手元でポータルを見るときは、`node scripts/build-index.js` を実行してから `index.html` を開いてください。
 
 ## ライセンス / License
 
