@@ -2,17 +2,9 @@ name: Check Apps
 
 on:
   pull_request:
-    paths:
-      - 'apps/**'
-      - 'scripts/**'
-      - '.github/workflows/check-apps.yaml'
   push:
     branches:
       - main
-    paths:
-      - 'apps/**'
-      - 'scripts/**'
-      - '.github/workflows/check-apps.yaml'
 
 # 読み取り権限だけで動かす（PR のコードを実行するため）
 permissions:
@@ -24,15 +16,38 @@ jobs:
 
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
 
     - name: Set up Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: '20'
 
     - name: Run tests
-      run: node --test scripts/test/opat-core.test.mjs scripts/test/registry.test.mjs
+      run: node --test scripts/test/opat-core.test.mjs scripts/test/registry.test.mjs scripts/test/pr-scope.test.mjs
 
     - name: Check apps
       run: node scripts/opat-check.mjs
+
+  # PR が、1つのアプリのフォルダの外を変えていれば失敗する（必須のチェックにはしない）
+  scope:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Set up Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: '20'
+
+    - name: Check changed paths
+      shell: bash
+      run: git diff --name-only --no-renames -z HEAD^1 HEAD | node scripts/pr-scope.mjs
