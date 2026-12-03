@@ -14,6 +14,10 @@ const declaresNonUtf8 = attrs =>
     !(attrs.content ?? '').replace(/[\t\n\f\r ]/g, '').toLowerCase().includes('charset=utf-8'));
 
 const messages = {
+  'apps-entry-not-allowed': ['apps/ の直下に置けるのは、アプリのフォルダだけです。このファイル（またはリンク）を取り除いてください。アプリのファイルは apps/<app_id>/ の中に置きます。',
+    'Only app folders can be placed directly under apps/. Remove this file or link. App files go inside apps/<app_id>/.'],
+  'speculation-rules': ['<script type="speculationrules">（ページの先読みの指定）は、外部のページを読み込ませるのに使えるため、許可していません。取り除いてください。',
+    '<script type="speculationrules"> (prefetch and prerender rules) is not allowed because it can make the browser load external pages. Remove it.'],
   'cdn-connect-no-integrity': ["読み込む wasm の、登録されたハッシュが、ファイルのどこにもありません。fetch の integrity に、登録表の値を指定してください。",
     "The registered hash of a declared wasm file does not appear in this file. Pass the registered value as the integrity option of fetch."],
   'cdn-connect-unknown': ["opat-cdn-connect の <meta> に、登録された wasm の URL 以外が書かれています。scripts/cdn-libraries.json にある wasm の URL にするか、この <meta> を取り除いてください。",
@@ -306,6 +310,7 @@ export function checkHtml(input, { registry = new Map() } = {}) {
       if (attrs.crossorigin !== 'anonymous') add('cdn-crossorigin', token, url);
     }
     if (name === 'script') {
+      if ('type' in attrs && trimAscii(attrs.type).toLowerCase() === 'speculationrules') add('speculation-rules', token);
       if ('src' in attrs && registry.get(attrs.src)?.type !== 'script') add('external-script', token, attrs.src);
       if ('href' in attrs || 'xlink:href' in attrs) add('external-script', token, attrs.href ?? attrs['xlink:href']);
     }
@@ -351,6 +356,11 @@ export function checkHtml(input, { registry = new Map() } = {}) {
     }
   }
   return findings;
+}
+
+export function checkAppsRoot(entries) {
+  return entries.filter(entry => !entry.directory && !(entry.file && entry.name === 'apps-index.js'))
+    .map(({ name }) => ({ ...finding('apps-entry-not-allowed', 1, name), path: name }));
 }
 
 export function checkFiles(entries, { folderName } = {}) {

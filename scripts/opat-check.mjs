@@ -1,7 +1,7 @@
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyCsp, checkFiles, checkHtml, checkMeta, decodeUtf8, finding, parseRegistry, TransformError } from './lib/opat-core.mjs';
+import { applyCsp, checkAppsRoot, checkFiles, checkHtml, checkMeta, decodeUtf8, finding, parseRegistry, TransformError } from './lib/opat-core.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const apps = join(root, 'apps');
@@ -11,22 +11,26 @@ const escapeData = value => value.replaceAll('%', '%25').replaceAll('\r', '%0D')
 const escapeProperty = value => escapeData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
 const summary = (errors, warnings) => errors + ' error(s), ' + warnings + ' warning(s)';
 
+function reportFinding(path, result) {
+  const file = displayPath(path);
+  const { line, severity, ruleId, message } = result;
+  const oneLine = value => value.replace(/[\r\n]+/g, ' ');
+  console.log(file + ':' + line + '  ' + severity + '  [' + ruleId + ']  ' +
+    oneLine(message.ja) + ' / ' + oneLine(message.en));
+  if (onActions) {
+    console.log('::' + severity + ' file=' + escapeProperty(file) + ',line=' + line +
+      ',title=' + ruleId + '::' + escapeData(message.en));
+  }
+}
+
 async function checkApp(folder, flags, rewritten, registry) {
   let errors = 0;
   let warnings = 0;
-  function report(path, result) {
-    const file = displayPath(path);
-    const { line, severity, ruleId, message } = result;
-    if (severity === 'error') errors++;
+  const report = (path, result) => {
+    if (result.severity === 'error') errors++;
     else warnings++;
-    const oneLine = value => value.replace(/[\r\n]+/g, ' ');
-    console.log(file + ':' + line + '  ' + severity + '  [' + ruleId + ']  ' +
-      oneLine(message.ja) + ' / ' + oneLine(message.en));
-    if (onActions) {
-      console.log('::' + severity + ' file=' + escapeProperty(file) + ',line=' + line +
-        ',title=' + ruleId + '::' + escapeData(message.en));
-    }
-  }
+    reportFinding(path, result);
+  };
 
   const children = await readdir(folder, { withFileTypes: true });
   const entries = await Promise.all(children.map(async child => ({
@@ -74,7 +78,8 @@ async function main() {
   const registry = parseRegistry(await readFile(join(root, 'scripts/cdn-libraries.json'), 'utf8'));
   const flags = new Set();
   const folders = [];
-  const available = new Set((await readdir(apps, { withFileTypes: true }))
+  const children = await readdir(apps, { withFileTypes: true });
+  const available = new Set(children
     .filter(entry => entry.isDirectory()).map(entry => entry.name));
   for (const arg of process.argv.slice(2)) {
     if (arg === '--apply-csp') flags.add(arg);
@@ -89,6 +94,14 @@ async function main() {
   const rewritten = [];
   let errors = 0;
   let warnings = 0;
+  for (const result of checkAppsRoot(children.map(entry => ({
+    name: entry.name, directory: entry.isDirectory(), file: entry.isFile(),
+  })))) {
+    reportFinding(join(apps, result.path), result);
+    if (result.severity === 'error') errors++;
+    else warnings++;
+  }
+  console.log('apps: ' + summary(errors, warnings));
   for (const name of new Set(folders.length ? folders : [...available].sort())) {
     const counts = await checkApp(join(apps, name), flags, rewritten, registry);
     errors += counts.errors;
