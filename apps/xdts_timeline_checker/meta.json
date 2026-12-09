@@ -9,6 +9,5 @@
     "version": "3.x"
   },
   "manual": "1. 原画、動画のXDTSファイルを、それぞれのファイル選択ボタンから指定します。<br>「タイムラインを解析して伝票・表を作成」ボタンをクリックして、解析結果を確認します。",
-  "author": "Yuka Chomei",
-  "promptLicense": "CC BY 4.0"
+  "author": "Yuka Chomei"
 }
