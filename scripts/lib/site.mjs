@@ -1,6 +1,6 @@
 import { constants, copyFile, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { checkAppsRoot, checkFiles } from './opat-core.mjs';
+import { checkAppsRoot, checkFiles, META_FIELDS } from './opat-core.mjs';
 
 export const ROOT_FILES = ['index.html', 'info.svg'];
 
@@ -11,8 +11,11 @@ export function buildAppsIndex(apps) {
       if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
         throw new Error('Expected a metadata object: ' + id);
       }
-      meta.id = id;
-      return meta;
+      const knownFields = Object.fromEntries(
+        Object.entries(meta).filter(([key]) => META_FIELDS.includes(key)),
+      );
+      knownFields.id = id;
+      return knownFields;
     });
   return '// 自動生成されたインデックスデータです。変更しないでください。\nwindow.globalAppsData = ' +
     JSON.stringify(data, null, 2) + ';';

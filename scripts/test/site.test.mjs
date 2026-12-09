@@ -57,6 +57,30 @@ test('buildAppsIndex sorts without mutating input and preserves key order', () =
   assert.ok(data.indexOf('"Z"') < data.indexOf('"a"'));
 });
 
+test('buildAppsIndex keeps only known top-level fields in metadata order', () => {
+  const metaText = '{"tags":["drawing"],"downloadUrl":"https://example.test/old.zip",' +
+    '"name":"A","extra":true,"screenshots":["main-screen.png"]}';
+  const index = buildAppsIndex([{ id: 'a', metaText }]);
+  assert.equal(index, buildAppsIndex([{
+    id: 'a', metaText: '{"tags":["drawing"],"name":"A","screenshots":["main-screen.png"]}',
+  }]));
+  assert.ok(index.indexOf('"tags"') < index.indexOf('"name"'));
+  assert.ok(index.indexOf('"name"') < index.indexOf('"screenshots"'));
+});
+
+test('buildAppsIndex replaces a metadata id with the folder name in place', () => {
+  const index = buildAppsIndex([{ id: 'a', metaText: '{"name":"A","id":"wrong","author":"B"}' }]);
+  assert.ok(index.includes('"name": "A",\n    "id": "a",\n    "author": "B"'));
+});
+
+test('buildAppsIndex preserves aiInfo arrays and nested keys', () => {
+  const aiInfo = [{ model: 'Claude Code', role: 'planning' }, { model: 'Gemini', version: '3.5' }];
+  const metaText = JSON.stringify({ aiInfo });
+  const index = buildAppsIndex([{ id: 'a', metaText }]);
+  const data = JSON.parse(index.slice(index.indexOf('['), -1));
+  assert.deepEqual(data[0].aiInfo, aiInfo);
+});
+
 test('buildAppsIndex accepts a leading BOM', () => {
   assert.equal(buildAppsIndex([{ id: 'a', metaText: '\uFEFF{"name":"A"}' }]),
     buildAppsIndex([metas[0]]));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { applyCsp, checkAppsRoot, checkFiles, checkHtml, checkMeta, CSP_CONTENT, finding, tokenizeHtml, buildCsp, collectCdnUrls, parseRegistry, TransformError } from '../lib/opat-core.mjs';
+import { applyCsp, checkAppsRoot, checkFiles, checkHtml, checkMeta, CSP_CONTENT, META_FIELDS, finding, tokenizeHtml, buildCsp, collectCdnUrls, parseRegistry, TransformError } from '../lib/opat-core.mjs';
 
 const policy = '<meta http-equiv="Content-Security-Policy" content="' + CSP_CONTENT + '">';
 const page = (content = '', before = '') => '<!doctype html><html><head>' + before + policy +
@@ -69,9 +69,129 @@ test('metadata rules and relative prompt validation', () => {
   assert.deepEqual(validate(meta), []);
   assert.deepEqual(validate({ ...meta, id: 'other', manual: undefined, tags: [7],
     downloadUrl: 'javascript:alert(1)', extra: 1 }).sort(), [
-    'meta-id-mismatch', 'meta-invalid-type', 'meta-invalid-url', 'meta-missing-field', 'meta-unknown-field',
+    'meta-id-mismatch', 'meta-invalid-type', 'meta-missing-field', 'meta-unknown-field', 'meta-unknown-field',
   ]);
   assert.deepEqual(validate({ ...meta, promptUrl: './apps/demo/missing.txt' }), ['meta-invalid-url']);
+});
+
+const validMeta = {
+  id: 'demo', name: 'Demo', shortDescription: 'App', tags: ['art'],
+  manual: '', author: 'Author', aiInfo: { model: 'Model' },
+};
+const checkMetadata = (fields, fileNames) =>
+  checkMeta(JSON.stringify({ ...validMeta, ...fields }), { folderName: 'demo', fileNames });
+
+test('metadata accepts AI objects and validates each object in a nonempty array', () => {
+  const model = { model: 'Model', version: '1' };
+  for (const aiInfo of [model, [model], [model, { model: 'Another' }]]) {
+    assert.deepEqual(checkMetadata({ aiInfo }), []);
+  }
+  for (const aiInfo of [[], [{}, 'Model']]) {
+    assert.deepEqual(checkMetadata({ aiInfo }), [finding('meta-invalid-type', 1, 'aiInfo')]);
+  }
+  assert.deepEqual(checkMetadata({ aiInfo: [model, {}] }), [
+    finding('meta-missing-field', 1, 'aiInfo[1].model'),
+  ]);
+  assert.deepEqual(checkMetadata({ aiInfo: [{ model: 'Model', version: 1 }] }), [
+    finding('meta-invalid-type', 1, 'aiInfo[0].version'),
+  ]);
+});
+
+test('metadata validates screenshot array shape, names, existence, and duplicates', () => {
+  const fileNames = ['one.png', 'two.webp'];
+  assert.deepEqual(checkMetadata({ screenshots: fileNames }, fileNames), []);
+  for (const screenshots of [[], Array(6).fill('one.png'), [1]]) {
+    assert.deepEqual(checkMetadata({ screenshots }), [finding('meta-invalid-type', 1, 'screenshots')]);
+  }
+  for (const name of ['A.png', 'a.PNG', 'a.gif', '../a.png', 'a b.png']) {
+    assert.deepEqual(checkMetadata({ screenshots: [name] }, [name]), [
+      finding('meta-invalid-screenshot', 1, 'screenshots[0]'),
+    ]);
+  }
+  assert.deepEqual(checkMetadata({ screenshots: ['one.png', 'missing.png'] }, ['one.png']), [
+    finding('meta-invalid-screenshot', 1, 'screenshots[1]'),
+  ]);
+  assert.deepEqual(checkMetadata({ screenshots: ['one.png', 'one.png'] }, ['one.png']), [
+    finding('meta-invalid-screenshot', 1, 'screenshots[1]'),
+  ]);
+});
+
+test('metadata lists unreferenced image files in folder order', () => {
+  assert.deepEqual(checkMetadata({}, ['one.png', 'notes.txt']), [
+    finding('image-not-listed', 1, 'one.png'),
+  ]);
+  const fileNames = ['X.PNG', 'notes.txt', 'one.png'];
+  assert.deepEqual(checkMetadata({ screenshots: ['one.png'] }, fileNames), [
+    finding('image-not-listed', 1, 'X.PNG'),
+  ]);
+  assert.deepEqual(checkMetadata({ screenshots: ['one.png', 1] }, fileNames), [
+    finding('meta-invalid-type', 1, 'screenshots'),
+    finding('image-not-listed', 1, 'X.PNG'),
+    finding('image-not-listed', 1, 'one.png'),
+  ]);
+  assert.deepEqual(checkMeta('{', { fileNames }), [finding('meta-invalid-json')]);
+});
+
+test('metadata warns about empty prompt fields in field order', () => {
+  assert.deepEqual(checkMetadata({ promptUrl: '', promptLicense: '  ' }), [
+    finding('meta-empty-field', 1, 'promptUrl'),
+    finding('meta-empty-field', 1, 'promptLicense'),
+  ]);
+  assert.deepEqual(checkMetadata({ promptUrl: '  ' }), [
+    finding('meta-empty-field', 1, 'promptUrl'),
+    finding('meta-invalid-url', 1, 'promptUrl'),
+  ]);
+});
+
+test('metadata warns about a nonempty prompt license without a prompt URL', () => {
+  const promptLicense = 'CC0';
+  const missingUrl = finding('meta-prompt-license-without-url', 1, 'promptLicense');
+  assert.deepEqual(checkMetadata({ promptLicense }), [missingUrl]);
+  assert.deepEqual(checkMetadata({ promptLicense, promptUrl: '' }), [
+    finding('meta-empty-field', 1, 'promptUrl'), missingUrl,
+  ]);
+  assert.deepEqual(checkMetadata({ promptLicense, promptUrl: 1 }), [
+    finding('meta-invalid-type', 1, 'promptUrl'), missingUrl,
+  ]);
+  assert.deepEqual(checkMetadata({ promptLicense, promptUrl: 'https://example.test/prompt' }), []);
+  assert.deepEqual(checkMetadata({ promptLicense: '' }), [
+    finding('meta-empty-field', 1, 'promptLicense'),
+  ]);
+});
+
+test('metadata treats downloadUrl as unknown even when its URL is valid', () => {
+  assert.deepEqual(checkMetadata({ downloadUrl: 'https://example.test/file' }), [
+    finding('meta-unknown-field', 1, 'downloadUrl'),
+  ]);
+});
+
+test('image size limit applies to regular images in the app folder', () => {
+  const limit = 1024 * 1024;
+  assert.deepEqual(checkFiles([
+    { path: 'meta.json' },
+    { path: 'index.html', size: 4 * limit },
+    { path: 'huge.html', size: 11 * limit },
+    { path: 'one.png', size: limit },
+    { path: 'two.webp', size: limit + 1 },
+    { path: 'THREE.JPG', size: limit + 1 },
+    { path: 'special.png', size: limit + 1, special: true },
+    { path: 'assets/nested.png', size: limit + 1 },
+  ]), [
+    { ...finding('size-warning', 1, 'index.html'), path: 'index.html' },
+    { ...finding('size-error', 1, 'huge.html'), path: 'huge.html' },
+    { ...finding('image-size', 1, 'two.webp'), path: 'two.webp' },
+    { ...finding('image-size', 1, 'THREE.JPG'), path: 'THREE.JPG' },
+    { ...finding('file-not-allowed', 1, 'special.png'), path: 'special.png' },
+    { ...finding('subdir-not-allowed', 1, 'assets'), path: 'assets' },
+  ]);
+});
+
+test('META_FIELDS lists the required and optional metadata fields in order', () => {
+  assert.ok(Object.isFrozen(META_FIELDS));
+  assert.deepEqual(META_FIELDS, [
+    'id', 'name', 'shortDescription', 'tags', 'manual', 'author', 'aiInfo',
+    'searchKeywords', 'promptUrl', 'promptLicense', 'referencedOSS', 'referenceArticles', 'screenshots',
+  ]);
 });
 
 test('folder layout and size thresholds', () => {

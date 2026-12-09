@@ -1,6 +1,8 @@
 export const CSP_CONTENT = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data: blob:; connect-src data: blob:; form-action 'none'; base-uri 'none'";
 const SIZE_WARNING = 3 * 1024 * 1024;
 const SIZE_ERROR = 10 * 1024 * 1024;
+const IMAGE_SIZE_ERROR = 1024 * 1024;
+const imageExtension = /\.(png|jpe?g|webp)$/i;
 const blank = text => /^[\t\n\f\r ]*$/.test(text);
 const newline = text => text.includes('\r\n') ? '\r\n' : '\n';
 const csp = t => t.name === 'meta' &&
@@ -78,6 +80,8 @@ const messages = {
     'The HTML file is larger than 10 MB. Reduce it to 10 MB or less.'],
   'size-warning': ['HTML のファイルが 3 MB を超えています。開くのに時間がかかるため、できれば小さくしてください。',
     'The HTML file is larger than 3 MB. It may load slowly, so reduce its size if you can.'],
+  'image-size': ['画像のファイルが 1 MB を超えています。画像を小さくしてください。',
+    'The image file is larger than 1 MB. Reduce its size.'],
   'meta-invalid-json': ['meta.json を JSON のオブジェクトとして読めません。書き方を確かめて、{ } で囲んだ形にしてください。',
     'meta.json cannot be read as a JSON object. Check its syntax, and make it an object enclosed in { }.'],
   'meta-id-mismatch': ['meta.json の id が、フォルダ名と違います。id をフォルダ名と同じにしてください。',
@@ -88,11 +92,20 @@ const messages = {
     'The value of this field in meta.json has the wrong type or is empty. Fix the value.'],
   'meta-invalid-url': ['meta.json のこの項目が、正しい URL になっていません。http:// か https:// で始まる URL を指定してください。promptUrl では、アプリのフォルダにあるファイルへの相対パスも使えます。',
     'This field in meta.json is not a valid URL. Use a URL that starts with http:// or https://. For promptUrl, a relative path to a file in the app folder is also allowed.'],
+  'meta-invalid-screenshot': ['meta.json の screenshots に、使えないファイル名があります。アプリのフォルダにある画像を、小文字の英字、数字、_、- だけの名前（拡張子は .png、.jpg、.jpeg、.webp）で、重複なく指定してください。',
+    'A file name in screenshots in meta.json cannot be used. List images in the app folder once each, named with only lowercase letters, digits, _ and - (extension .png, .jpg, .jpeg or .webp).'],
+  'image-not-listed': ['この画像は、meta.json の screenshots に書かれていません。画像は公開されるため、スクリーンショットとして使わないものは取り除いてください。',
+    'This image is not listed in screenshots in meta.json. Images are published, so remove any image that is not used as a screenshot.'],
+  'meta-prompt-license-without-url': ['meta.json に promptLicense がありますが、promptUrl がありません。プロンプトを公開するなら promptUrl を書き、公開しないなら promptLicense を取り除いてください。',
+    'meta.json has promptLicense but no promptUrl. Add promptUrl if you publish the prompt, or remove promptLicense if you do not.'],
+  'meta-empty-field': ['meta.json のこの項目が空です。値を書くか、項目を取り除いてください。',
+    'This field in meta.json is empty. Fill in a value or remove the field.'],
   'meta-unknown-field': ['meta.json に、決められていない項目があります。名前の書き間違いでなければ、取り除いてください。',
     'meta.json has a field that is not defined. Check it for typos, or remove it.'],
 };
 const warnings = new Set(['bypass-window-open', 'bypass-navigation', 'parent-access',
-  'size-warning', 'meta-unknown-field', 'cdn-connect-no-integrity']);
+  'size-warning', 'meta-unknown-field', 'cdn-connect-no-integrity',
+  'meta-prompt-license-without-url', 'meta-empty-field']);
 
 export function finding(ruleId, line = 1, detail = '') {
   const [ja, en] = messages[ruleId];
@@ -382,6 +395,9 @@ export function checkFiles(entries, { folderName } = {}) {
     if (/\.html$/i.test(top) && entry.size > SIZE_WARNING) {
       add(entry.size > SIZE_ERROR ? 'size-error' : 'size-warning', top);
     }
+    if (!entry.special && imageExtension.test(top) && entry.size > IMAGE_SIZE_ERROR) {
+      add('image-size', top);
+    }
   }
   for (const subdir of subdirs) add('subdir-not-allowed', subdir);
   if (!files.has('index.html')) add('missing-index', '');
@@ -397,13 +413,16 @@ const records = keys => arrayOf(value => object(value) && keys.every(key => stri
 const required = {
   id: string, name: nonempty, shortDescription: nonempty,
   tags: value => arrayOf(nonempty)(value) && value.length > 0,
-  manual: string, author: nonempty, aiInfo: object,
+  manual: string, author: nonempty,
+  aiInfo: value => object(value) || (Array.isArray(value) && value.length > 0 && value.every(object)),
 };
 const optional = {
   searchKeywords: arrayOf(string), promptUrl: string, promptLicense: string,
   referencedOSS: records(['name', 'url', 'license']),
-  referenceArticles: records(['title', 'url']), downloadUrl: string,
+  referenceArticles: records(['title', 'url']),
+  screenshots: value => arrayOf(string)(value) && value.length >= 1 && value.length <= 5,
 };
+export const META_FIELDS = Object.freeze([...Object.keys(required), ...Object.keys(optional)]);
 
 function absoluteUrl(value) {
   if (!/^https?:\/\//i.test(value)) return false;
@@ -435,16 +454,37 @@ export function checkMeta(text, { folderName, fileNames = [] } = {}) {
     if (!Object.hasOwn(required, field) && !Object.hasOwn(optional, field)) add('meta-unknown-field', field);
   }
   if (string(meta.id) && folderName !== undefined && meta.id !== folderName) add('meta-id-mismatch', 'id');
-  if (object(meta.aiInfo)) {
-    if (!Object.hasOwn(meta.aiInfo, 'model')) add('meta-missing-field', 'aiInfo.model');
-    else if (!nonempty(meta.aiInfo.model)) add('meta-invalid-type', 'aiInfo.model');
-    if ('version' in meta.aiInfo && !string(meta.aiInfo.version)) add('meta-invalid-type', 'aiInfo.version');
+  if (required.aiInfo(meta.aiInfo)) {
+    const isArray = Array.isArray(meta.aiInfo);
+    const aiEntries = isArray ? meta.aiInfo : [meta.aiInfo];
+    for (const [index, info] of aiEntries.entries()) {
+      const field = isArray ? 'aiInfo[' + index + ']' : 'aiInfo';
+      if (!Object.hasOwn(info, 'model')) add('meta-missing-field', field + '.model');
+      else if (!nonempty(info.model)) add('meta-invalid-type', field + '.model');
+      if ('version' in info && !string(info.version)) add('meta-invalid-type', field + '.version');
+    }
   }
-  if (string(meta.downloadUrl) && !absoluteUrl(meta.downloadUrl)) add('meta-invalid-url', 'downloadUrl');
+  const names = Array.from(fileNames);
+  const screenshots = optional.screenshots(meta.screenshots) ? meta.screenshots : [];
+  for (const [index, name] of screenshots.entries()) {
+    if (!/^[a-z0-9_-]+\.(png|jpg|jpeg|webp)$/.test(name) || !names.includes(name) ||
+        screenshots.indexOf(name) !== index) {
+      add('meta-invalid-screenshot', 'screenshots[' + index + ']');
+    }
+  }
+  for (const name of names) {
+    if (imageExtension.test(name) && !screenshots.includes(name)) add('image-not-listed', name);
+  }
+  for (const field of ['promptUrl', 'promptLicense']) {
+    if (string(meta[field]) && !nonempty(meta[field])) add('meta-empty-field', field);
+  }
+  if (nonempty(meta.promptLicense) && !nonempty(meta.promptUrl)) {
+    add('meta-prompt-license-without-url', 'promptLicense');
+  }
   if (string(meta.promptUrl) && meta.promptUrl !== '' && !absoluteUrl(meta.promptUrl)) {
     const prefix = './apps/' + folderName + '/';
     const name = meta.promptUrl.slice(prefix.length);
-    if (!meta.promptUrl.startsWith(prefix) || /[/\\?#]/.test(name) || !Array.from(fileNames).includes(name)) {
+    if (!meta.promptUrl.startsWith(prefix) || /[/\\?#]/.test(name) || !names.includes(name)) {
       add('meta-invalid-url', 'promptUrl');
     }
   }

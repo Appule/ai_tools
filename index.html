@@ -694,8 +694,12 @@
                 panelHtml += `<div class="info-section"><span class="section-label">作者</span><div class="section-body">${escapeHtml(app.author)}</div></div>`;
             }
 
-            if (app.aiInfo && app.aiInfo.model) {
-                panelHtml += `<div class="info-section"><span class="section-label">AIモデル</span><div class="section-body">${escapeHtml(app.aiInfo.model)} (${escapeHtml(app.aiInfo.version || '')})</div></div>`;
+            const aiList = (Array.isArray(app.aiInfo) ? app.aiInfo : [app.aiInfo])
+                .filter(ai => ai && typeof ai.model === 'string' && ai.model.trim() !== '');
+            if (aiList.length > 0) {
+                const aiText = aiList.map(ai => escapeHtml(ai.model) +
+                    (typeof ai.version === 'string' && ai.version.trim() !== '' ? ` (${escapeHtml(ai.version)})` : '')).join('、');
+                panelHtml += `<div class="info-section"><span class="section-label">AIモデル</span><div class="section-body">${aiText}</div></div>`;
             }
 
             if (app.promptUrl && app.promptUrl.trim() !== "") {

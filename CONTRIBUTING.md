@@ -60,16 +60,17 @@ To add a new web application, you must prepare a dedicated folder named after yo
       "url": "https://stackoverflow.com/path/to/article"
     }
   ],
-  "downloadUrl": "https://drive.google.com/file/d/PATH_TO_ZIPPED_APP_DATA/view?usp=sharing"
+  "screenshots": ["main-screen.png"]
 }
 
 ```
 
-##### Metadata Field Details for References & Compliance:
+##### Metadata Field Details:
 
+* **`aiInfo`** (Required): The AI you used to build the app. `model` is the name of the service or tool (for example `Claude Code` or `Gemini`), and `version` is the model you chose in it (for example `Opus 5.5` or `3.5`). If you used more than one AI, write a list: `[{ "model": "Claude Code", "version": "Opus 5.5" }, { "model": "Gemini", "version": "3.5" }]`.
+* **`screenshots`** (Optional): Screenshots of your app, up to 5. Put the image files in your app folder and list their file names here. File names may use only lowercase letters, digits, `_` and `-`, and must end in `.png`, `.jpg`, `.jpeg` or `.webp`. Each image must be 1 MB or smaller. Every image in your app folder must be listed here. **Images are published.** Do not show unreleased work or other people's information in them, and remove metadata such as location data before adding them.
 * **`referencedOSS`** (Optional): If you explicitly instructed the AI to refer to specific open-source software (OSS) source codes in your prompts, list their name, URL, and license here. **Crucial:** If `referencedOSS` is present, you *must* ensure compliance with that OSS license. For example, if you referenced an OSS under the MIT License, you must include its original copyright notice and the full license text within the comments section of your application's `index.html`.
 * **`referenceArticles`** (Optional): If you explicitly instructed the AI to refer to specific web articles, documentation, or blog posts in your prompts, list their titles and URLs here.
-* **`downloadUrl`** (Optional): By default, the portal's "Download" button downloads a standalone copy of your `index.html`, which works only for apps that are fully self-contained in that single file. If your app instead ships extra files (e.g., a bundled `assets/` folder produced by a build tool like Vite) or cannot simply be double-clicked and must be served over `http(s)://` (due to ES module imports or browser security restrictions such as the File System Access API), set `downloadUrl` to a URL pointing to a ZIP archive containing everything a user needs to run your app locally. When `downloadUrl` is present, the Download button opens that URL instead of downloading `index.html`.
 
 ---
 
@@ -187,17 +188,18 @@ If you cannot run the command, submit the Pull Request anyway. A maintainer can 
       "url": "https://qiita.com/path/to/article"
     }
   ],
-  "downloadUrl": "https://drive.google.com/file/d/PATH_TO_ZIPPED_APP_DATA/view?usp=sharing"
+  "screenshots": ["main-screen.png"]
 }
 
 ```
 
-##### 参照・ライセンス準拠に関する項目の詳細説明:
+##### 項目の詳細説明:
 
+* **`aiInfo`**（必須）: アプリの作成に使った AI です。`model` には使ったサービスやツールの名前（例：`Claude Code`、`Gemini`）を、`version` にはその中で選んだモデルの名前（例：`Opus 5.5`、`3.5`）を書きます。複数の AI を使った場合は、`[{ "model": "Claude Code", "version": "Opus 5.5" }, { "model": "Gemini", "version": "3.5" }]` のように並べて書きます。
+* **`screenshots`**（省略可）: アプリのスクリーンショットです（5 枚まで）。画像のファイルをアプリのフォルダに置き、そのファイル名をここに書きます。ファイル名に使えるのは小文字の英字、数字、`_`、`-` だけで、拡張子は `.png`、`.jpg`、`.jpeg`、`.webp` のどれかです。1 枚 1 MB までです。アプリのフォルダの画像は、すべてここに書いてください。**画像は公開されます。** 制作中の作品や他の人の情報を写さないでください。また、位置情報などのメタデータは消してから置いてください。
 * **`referencedOSS`**（省略可）: AIへのプロンプト内で参照先として明示的に指示したOSS（オープンソースソフトウェア）のソースコードがある場合、その名称、URL、ライセンスをここに記載します。,<br>
 **重要:** `referencedOSS` が存在する場合、参照元のOSSライセンスに必ず準拠してください（例：MITライセンスで公開されたOSSを参照・利用した場合は、元の著作権表示とライセンス全文を `index.html` 内のコメントとして明示的に記述するなど）。
 * **`referenceArticles`**（省略可）: AIへのプロンプト内で参照先として明示的に指示したWeb上の技術解説記事やブログ投稿がある場合、そのタイトルとURLをここに記載します。
-* **`downloadUrl`**（省略可）: ポータルの「ダウンロード」ボタンは、既定では `index.html` 単体をダウンロードする仕様になっており、これは1ファイルで完結するアプリにのみ有効です。もしアプリがVite等のビルドツールで生成された `assets/` フォルダなど複数ファイルに依存している場合や、File System Access APIやESモジュールの制約により `http(s)://` 経由でのサーバー配信が必須で、ファイルをダブルクリックするだけでは動作しない場合は、アプリの実行に必要なファイル一式をZIP圧縮したものをアップロードし、そのURLを `downloadUrl` に指定してください。`downloadUrl` が指定されている場合、「ダウンロード」ボタンは `index.html` の代わりにこのURLを開くようになります。
 
 ---
 

@@ -9,6 +9,5 @@
     "version": "3.5"
   },
   "manual": "1. 画像ファイルをドラッグ＆ドロップ又はクリックして選択します。(複数選択可)<br>2. 透かしを設定します。<br>3. 「PDFを生成してダウンロード」ボタンをクリックします。",
-  "author": "Naruya Ninomiya",
-  "promptLicense": "CC BY 4.0"
+  "author": "Naruya Ninomiya"
 }
