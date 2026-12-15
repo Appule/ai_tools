@@ -4,6 +4,37 @@ import { checkAppsRoot, checkFiles, META_FIELDS } from './opat-core.mjs';
 
 export const ROOT_FILES = ['index.html', 'portal.js'];
 
+export function parseStoppedApps(text) {
+  const prefix = 'Invalid scripts/stopped-apps.json: ';
+  let data;
+  try {
+    // Prefix JSON keys before parsing so numeric IDs retain their file order.
+    const json = text.replace(/^\uFEFF/, '').replace(/"(?:[^"\\]|\\.)*"(\s*:)?/g,
+      (token, colon) => colon ? '"@' + token.slice(1) : token);
+    data = JSON.parse(json);
+  } catch {
+    throw new Error(prefix + 'not valid JSON');
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(prefix + 'expected an object');
+  }
+  for (const key of Object.keys(data)) {
+    if (key !== '@stopped') throw new Error(prefix + 'unexpected key ' + key.slice(1));
+  }
+  if (!Object.hasOwn(data, '@stopped')) throw new Error(prefix + 'missing "stopped"');
+  const stopped = data['@stopped'];
+  if (stopped === null || typeof stopped !== 'object' || Array.isArray(stopped)) {
+    throw new Error(prefix + '"stopped" must be an object');
+  }
+  return Object.entries(stopped).map(([key, reason]) => {
+    const id = key.slice(1);
+    if (typeof reason !== 'string' || !reason.trim()) {
+      throw new Error(prefix + 'empty reason for ' + id);
+    }
+    return id;
+  });
+}
+
 export function buildAppsIndex(apps) {
   const data = [...apps].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
     .map(({ id, metaText }) => {
@@ -37,8 +68,15 @@ export async function collectSite(root) {
   if (rootFindings.length) {
     throw new Error(rootFindings.map(result => result.ruleId + ': apps/' + result.path).join('\n'));
   }
+  const stopped = new Set(parseStoppedApps(await readFile(join(root, 'scripts', 'stopped-apps.json'), 'utf8')));
+  const directories = children.filter(child => child.isDirectory());
+  const appIds = new Set(directories.map(child => child.name));
+  for (const id of stopped) {
+    if (!appIds.has(id)) throw new Error('Unknown app in scripts/stopped-apps.json: ' + id);
+  }
   const apps = [];
-  for (const child of children.filter(child => child.isDirectory())) {
+  for (const child of directories) {
+    if (stopped.has(child.name)) continue;
     const folder = join(appsDir, child.name);
     const contents = await readdir(folder, { withFileTypes: true });
     const entries = await Promise.all(contents.map(async entry => ({

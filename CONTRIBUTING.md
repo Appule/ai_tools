@@ -23,11 +23,11 @@ To add a new web application, you must prepare a dedicated folder named after yo
 * A single, standalone web application page.
 * Everything the app needs (CSS, JavaScript, images, and fonts) must be embedded in this one file. The only exception is the libraries listed in `scripts/cdn-libraries.json`, which may be loaded from their registered CDN URLs. The app must not load anything else from external servers, and must not send anything to external servers. Ordinary links that users click to open another site are fine.
 * Every app carries a Content-Security-Policy tag that limits which servers the browser may contact. You do not need to write it yourself. See "5. Automated Checks" below. The tag cannot stop every way of sending data, so the rule above must still be followed.
-* It must design to fit and run correctly inside an `<iframe>` container.
+* The portal opens your app as a standalone page in a new browser tab. Design it to work as an ordinary full-page web app.
 
 #### ② `meta.json` (Metadata Configuration)
 
-* A structured JSON file that contains information used for the portal's search engine, Information Pane, and license mapping.
+* A structured JSON file that contains information used for the portal's search, the app details page, and license information.
 * **Highly Encouraged:** We strongly recommend sharing your AI prompt URLs via `promptUrl`. Disclosing the exact prompts used to build your app helps the open-source community learn, iterate, and share engineering know-how!
 
 ##### `meta.json` Specification Example:
@@ -151,11 +151,11 @@ If you cannot run the command, submit the Pull Request anyway. A maintainer can 
 * 1ページで完結するスタンドアロンなWebアプリケーション。
 * アプリが必要とするもの（CSS、JavaScript、画像、フォント）は、すべてこのファイルの中に埋め込んでください。例外は `scripts/cdn-libraries.json` に登録されたライブラリで、登録された CDN の URL から読み込めます。それ以外のものを外部のサーバーから読み込むことと、外部のサーバーへ何かを送ることはできません。利用者がクリックして別のサイトを開く通常のリンクは使えます。
 * すべてのアプリには、ブラウザが通信できる相手を制限するタグ（Content-Security-Policy）が入ります。ご自身で書く必要はありません。下の「5. 自動チェック」をご覧ください。このタグですべての送信を防げるわけではないため、上のルールは必ず守ってください。
-* ポータルサイト中央の `<iframe>` 内で正しく表示・動作する設計にしてください。
+* ポータルは、アプリを独立したページとして、ブラウザの新しいタブで開きます。通常の1ページの Web アプリとして動くように作ってください。
 
 #### ② `meta.json` (メタデータ設定ファイル)
 
-* ポータル側の検索、インフォメーションパネルの描画、およびライセンス処理に使用する構造化データファイルです。
+* ポータル側の検索、アプリの詳細の表示、およびライセンス情報の表示に使用する構造化データファイルです。
 * **プロンプト共有の推奨:** 本プラットフォームでは、開発に用いたAIのプロンプト（`promptUrl`）を積極的に公開・共有することを強く推奨しています。具体的な指示文や設計ノウハウをコミュニティ全体で共有することで、他のメンバーがツールをさらに改良・発展させるための大きな助けとなります。
 
 ##### `meta.json` の書き方・記述例:

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { buildAppsIndex, buildSite, collectSite, ROOT_FILES } from '../lib/site.mjs';
+import { buildAppsIndex, buildSite, collectSite, parseStoppedApps, ROOT_FILES } from '../lib/site.mjs';
 import { tokenizeHtml } from '../lib/opat-core.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -22,6 +22,7 @@ async function fixture(t) {
   const sources = {
     'index.html': '<html>portal</html>', 'portal.js': 'void 0;', 'README.md': 'private',
     'scripts/x.mjs': 'private', 'apps/apps-index.js': 'evil',
+    'scripts/stopped-apps.json': '{"stopped":{}}',
     'apps/a/index.html': '<html>A</html>', 'apps/a/meta.json': metas[0].metaText,
     'apps/a/notes.txt': 'notes\r\n日本語', 'apps/b/index.html': '<html>B</html>',
     'apps/b/meta.json': metas[1].metaText,
@@ -177,6 +178,69 @@ for (const metaText of ['[]', 'null', '42']) {
 test('buildAppsIndex rejects malformed JSON', () => {
   assert.throws(() => buildAppsIndex([{ id: 'a', metaText: '{' }]), SyntaxError);
 });
+
+test('parseStoppedApps returns IDs in file order and accepts a leading BOM', () => {
+  assert.deepEqual(parseStoppedApps('{"stopped":{}}'), []);
+  assert.deepEqual(parseStoppedApps('{"stopped":{"b":"Review pending"}}'), ['b']);
+  assert.deepEqual(parseStoppedApps('\uFEFF{"stopped":{"b":"Review","a":"Repair"}}'), ['b', 'a']);
+  assert.deepEqual(parseStoppedApps('{"stopped":{"10":"Review","2":"Repair"}}'), ['10', '2']);
+});
+
+for (const [text, reason] of [
+  ['{', 'not valid JSON'],
+  ['null', 'expected an object'],
+  ['[]', 'expected an object'],
+  ['{"stopped":{},"extra":true}', 'unexpected key extra'],
+  ['{}', 'missing "stopped"'],
+  ['{"stopped":null}', '"stopped" must be an object'],
+  ['{"stopped":[]}', '"stopped" must be an object'],
+  ['{"stopped":{"b":false}}', 'empty reason for b'],
+  ['{"stopped":{"b":"  "}}', 'empty reason for b'],
+]) {
+  test('parseStoppedApps rejects ' + text, () => {
+    assert.throws(() => parseStoppedApps(text), {
+      message: 'Invalid scripts/stopped-apps.json: ' + reason,
+    });
+  });
+}
+
+test('the repository stop list is empty', async () => {
+  const text = await readFile(join(root, 'scripts/stopped-apps.json'), 'utf8');
+  assert.deepEqual(parseStoppedApps(text), []);
+});
+
+test('collectSite excludes stopped apps from files and the index', async t => {
+  const { repo } = await fixture(t);
+  await writeFile(join(repo, 'scripts/stopped-apps.json'), '{"stopped":{"b":"Review pending"}}');
+
+  const { files, index } = await collectSite(repo);
+  assert.deepEqual(files.sort(), [
+    'apps/a/index.html', 'apps/a/meta.json', 'apps/a/notes.txt', 'index.html', 'portal.js',
+  ]);
+  assert.equal(index, buildAppsIndex([metas[0]]));
+});
+
+test('collectSite skips file checks inside a stopped app', async t => {
+  const { repo } = await fixture(t);
+  await writeFile(join(repo, 'scripts/stopped-apps.json'), '{"stopped":{"b":"Review pending"}}');
+  await writeFile(join(repo, 'apps/b/x.exe'), '');
+  await collectSite(repo);
+});
+
+for (const [name, content, pattern] of [
+  ['missing', undefined, /ENOENT.*stopped-apps\.json/],
+  ['malformed', '{', /Invalid scripts\/stopped-apps\.json: not valid JSON/],
+  ['unknown app in', '{"stopped":{"missing":"Review pending"}}',
+    /Unknown app in scripts\/stopped-apps\.json: missing/],
+]) {
+  test('buildSite rejects ' + name + ' stopped-apps.json before creating output', async t => {
+    const { repo, out } = await fixture(t);
+    const path = join(repo, 'scripts/stopped-apps.json');
+    if (content === undefined) await rm(path);
+    else await writeFile(path, content);
+    await rejectsWithoutOutput(repo, out, pattern);
+  });
+}
 
 test('buildSite publishes exactly the allowlist with identical bytes and a fresh index', async t => {
   const { repo, out, sources } = await fixture(t);
