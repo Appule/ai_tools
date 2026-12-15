@@ -5,12 +5,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { buildAppsIndex, buildSite, collectSite } from '../lib/site.mjs';
+import { runInNewContext } from 'node:vm';
+import { buildAppsIndex, buildSite, collectSite, ROOT_FILES } from '../lib/site.mjs';
+import { tokenizeHtml } from '../lib/opat-core.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const expected = [
   'apps/a/index.html', 'apps/a/meta.json', 'apps/a/notes.txt', 'apps/apps-index.js',
-  'apps/b/index.html', 'apps/b/meta.json', 'index.html', 'info.svg',
+  'apps/b/index.html', 'apps/b/meta.json', 'index.html', 'portal.js',
 ];
 const metas = [{ id: 'a', metaText: '{"name":"A"}' }, { id: 'b', metaText: '{"id":"wrong","name":"B"}' }];
 async function fixture(t) {
@@ -18,7 +20,7 @@ async function fixture(t) {
   t.after(() => rm(temp, { recursive: true, force: true }));
   const repo = join(temp, 'repo');
   const sources = {
-    'index.html': '<html>portal</html>', 'info.svg': '<svg/>', 'README.md': 'private',
+    'index.html': '<html>portal</html>', 'portal.js': 'void 0;', 'README.md': 'private',
     'scripts/x.mjs': 'private', 'apps/apps-index.js': 'evil',
     'apps/a/index.html': '<html>A</html>', 'apps/a/meta.json': metas[0].metaText,
     'apps/a/notes.txt': 'notes\r\n日本語', 'apps/b/index.html': '<html>B</html>',
@@ -43,6 +45,88 @@ async function rejectsWithoutOutput(repo, out, pattern) {
   await assert.rejects(buildSite(repo, out), pattern);
   await assert.rejects(lstat(out), { code: 'ENOENT' });
 }
+
+test('ROOT_FILES lists the portal HTML and script', () => {
+  assert.deepEqual(ROOT_FILES, ['index.html', 'portal.js']);
+});
+
+test('portal HTML uses the expected CSP and external scripts', async () => {
+  const [html, script] = await Promise.all([
+    readFile(join(root, 'index.html'), 'utf8'),
+    readFile(join(root, 'portal.js'), 'utf8'),
+  ]);
+  const tags = tokenizeHtml(html).filter(token => token.type === 'start');
+  const policies = tags.filter(({ name, attrs }) =>
+    name === 'meta' && attrs['http-equiv']?.toLowerCase() === 'content-security-policy');
+  assert.equal(policies.length, 1);
+  assert.equal(policies[0].attrs.content,
+    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; " +
+    "connect-src 'self'; base-uri 'none'; form-action 'none'");
+  const scripts = tags.filter(tag => tag.name === 'script');
+  assert.deepEqual(scripts.map(tag => tag.attrs.src), ['./apps/apps-index.js', './portal.js']);
+  assert.ok(scripts.every(tag => tag.body === ''));
+  assert.ok(tags.every(tag => tag.attrNames.every(name => !name.startsWith('on'))));
+  assert.ok(tags.every(tag => !['iframe', 'object', 'embed'].includes(tag.name)));
+  assert.ok(tags.some(tag => tag.attrs.id === 'before-use'));
+  for (const value of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function']) {
+    assert.ok(!script.includes(value), value);
+  }
+  for (const value of ['opentoonz.github.io', 'github.com/opentoonz/ai_tools']) {
+    assert.ok(!html.includes(value) && !script.includes(value), value);
+  }
+});
+
+test('portal renders links and lazy images for valid screenshot names', async () => {
+  function createElement(tag) {
+    return {
+      tag,
+      children: [],
+      classList: { toggle() {} },
+      append(...children) { this.children.push(...children); },
+      replaceChildren() { this.children.length = 0; },
+      setAttribute() {},
+      addEventListener() {},
+    };
+  }
+  const nodes = {
+    appList: createElement('div'),
+    detail: createElement('div'),
+    searchInput: { ...createElement('input'), value: '' },
+    themeBtn: createElement('button'),
+  };
+  const location = new URL('https://example.test/portal/?app=drawing');
+  const script = await readFile(join(root, 'portal.js'), 'utf8');
+  runInNewContext(script, {
+    document: { getElementById: id => nodes[id], createElement },
+    window: {
+      globalAppsData: [{
+        id: 'drawing',
+        name: 'Drawing',
+        screenshots: ['main-screen.png', null, '../outside.png', 'second_view.webp', 'other.svg'],
+      }],
+    },
+    location,
+    history: { replaceState() {} },
+    URL,
+    URLSearchParams,
+  });
+
+  const gallery = nodes.detail.children.find(node => node.className === 'screenshots');
+  assert.ok(gallery);
+  assert.deepEqual(gallery.children.map(link => link.href),
+    ['./apps/drawing/main-screen.png', './apps/drawing/second_view.webp']);
+  for (const link of gallery.children) {
+    assert.equal(link.tag, 'a');
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener noreferrer');
+    assert.equal(link.children.length, 1);
+    const [image] = link.children;
+    assert.equal(image.tag, 'img');
+    assert.equal(image.src, link.href);
+    assert.equal(image.alt, 'Drawing のスクリーンショット');
+    assert.equal(image.loading, 'lazy');
+  }
+});
 
 test('buildAppsIndex sorts without mutating input and preserves key order', () => {
   const apps = [metas[1], metas[0]];
@@ -113,7 +197,7 @@ for (const [name, change, pattern] of [
   ['JavaScript file', repo => writeFile(join(repo, 'apps/a/a.js'), ''), /file-not-allowed/],
   ['subdirectory', repo => mkdir(join(repo, 'apps/a/sub')), /subdir-not-allowed/],
   ['missing metadata', repo => rm(join(repo, 'apps/a/meta.json')), /missing-meta/],
-  ['missing root file', repo => rm(join(repo, 'info.svg')), /info\.svg/],
+  ['missing root file', repo => rm(join(repo, 'portal.js')), /portal\.js/],
 ]) {
   test('buildSite rejects ' + name + ' before creating output', async t => {
     const { repo, out } = await fixture(t);
@@ -132,7 +216,7 @@ test('buildSite keeps existing output intact', async t => {
 });
 
 for (const [name, source, target, type] of [
-  ['root file link', 'index.html', 'info.svg', 'file'],
+  ['root file link', 'index.html', 'portal.js', 'file'],
   ['app file link', 'apps/a/notes.txt', 'apps/a/index.html', 'file'],
   ['app directory link', 'apps/link', 'apps/a', process.platform === 'win32' ? 'junction' : 'dir'],
 ]) {

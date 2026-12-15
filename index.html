@@ -2,12 +2,10 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Open-Prompted Anime Tools</title>
     <style>
-        /* ==========================================
-           ① OpenToonzテーマの配色変更 (image1_v2.pngに基づく)
-        ========================================== */
         :root {
             /* OpenToonzテーマ（既定値） */
             --bg-main: #ffffff;
@@ -29,7 +27,7 @@
             --text-placeholder-sub: #666666;
             --bg-info-btn: #3a833c; /* 緑の丸 */
             --border-info-btn: #2d662f;
-            --bg-info-pane: #f0f0f0; 
+            --bg-info-pane: #f0f0f0;
             --border-info-pane: #d8d8d8;
             --text-info-title: #111111;
             --text-info-label: #2e7d32;
@@ -61,7 +59,7 @@
             --text-app-title: #81c784;
             --text-app-desc: #b0bec5;
             --bg-tag: #4caf50;
-            --bg-app-pane: #1e1e1e; 
+            --bg-app-pane: #1e1e1e;
             --text-placeholder: #81c784;
             --text-placeholder-sub: #90a4ae;
             --bg-info-btn: #f57c00;
@@ -96,7 +94,7 @@
             color: var(--input-text);
             transition: background-color 0.3s, color 0.3s;
         }
-        
+
         .container {
             display: flex;
             width: 100%;
@@ -104,27 +102,17 @@
             position: relative;
         }
 
-        /* ==========================================
-           List Pane (左側パネル)
-        ========================================== */
         .list-pane {
             width: 320px;
+            flex: 0 0 320px;
             height: 100%;
             background-color: var(--bg-list-pane);
             display: flex;
             flex-direction: column;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            position: relative;
-            z-index: 10;
             border-right: 2px solid var(--border-list-pane);
             overflow: hidden;
         }
-        .list-pane.collapsed {
-            width: 0;
-            min-width: 0;
-            border-right: none;
-        }
-        
+
         .search-container {
             background-color: var(--bg-search);
             padding: 16px;
@@ -147,17 +135,21 @@
             background-color: var(--bg-container);
             font-size: 14px;
             color: var(--input-text);
-            outline: none;
         }
-        
+
         .app-list {
             flex: 1;
             overflow-y: auto;
             padding: 12px;
         }
         .app-item {
+            display: block;
+            width: 100%;
+            font: inherit;
+            text-align: left;
+            overflow-wrap: anywhere;
             background-color: var(--bg-app-item);
-            border: 1px solid var(--border-app-item);
+            border: 2px solid var(--border-app-item);
             border-radius: 6px;
             padding: 14px;
             margin-bottom: 12px;
@@ -170,15 +162,16 @@
         .app-item.active {
             background-color: var(--bg-container);
             border-color: var(--bg-tag);
-            border-width: 2px;
         }
-        .app-item h4 {
+        .app-title {
+            display: block;
             font-size: 15px;
             color: var(--text-app-title);
             margin-bottom: 6px;
             font-weight: bold;
         }
-        .app-item p {
+        .app-description {
+            display: block;
             font-size: 12px;
             color: var(--text-app-desc);
             line-height: 1.5;
@@ -198,7 +191,6 @@
             font-weight: 500;
         }
 
-        /* ② テーマ切り替えスイッチ & アプリ追加ボタンのコンテナ（横並び対応の修正） */
         .theme-switch-container {
             padding: 16px;
             border-top: 1px solid var(--border-list-pane);
@@ -226,129 +218,67 @@
         .theme-btn:hover, .contrib-btn:hover {
             opacity: 0.85;
         }
-
-        /* 💡 修正：ボタンの基点を left: 0 に変更し、Application Paneの左側に密着させる */
-        .toggle-list-btn {
-            position: absolute;
-            left: 0;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 24px;
-            height: 50px;
-            background-color: var(--bg-list-pane);
-            border: 2px solid var(--border-list-pane);
-            border-left: none;
-            border-radius: 0 8px 8px 0;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 12px;
-            color: var(--input-text);
-            z-index: 11;
-        }
-
-        /* ==========================================
-           Application Pane (中央メインエリア)
-        ========================================== */
-        .app-pane {
-            flex: 1;
-            height: 100%;
-            background-color: var(--bg-app-pane);
-            position: relative;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .app-viewer {
-            width: 100%;
-            height: 100%;
-            border: none;
-            background-color: #ffffff;
-            display: none;
-        }
-        .app-viewer.active {
-            display: block;
-        }
-        .welcome-placeholder {
+        .list-message {
+            padding-top: 20px;
             text-align: center;
-            color: var(--text-placeholder);
-            padding: 20px;
-            max-width: 500px;
-        }
-        .welcome-placeholder h2 {
-            font-size: 24px;
-            margin-bottom: 12px;
-            font-weight: 600;
-        }
-        .welcome-placeholder p {
-            font-size: 14px;
-            color: var(--text-placeholder-sub);
-            line-height: 1.6;
+            font-size: 13px;
         }
 
-        /* ==========================================
-           ③ Info Button (アイコン化対応)
-        ========================================== */
-        .info-btn {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            width: 56px;
-            height: 56px;
-            background-color: var(--bg-info-btn);
-            border: 2px solid var(--border-info-btn);
-            border-radius: 50%;
-            cursor: pointer;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 20;
-            transition: all 0.2s ease;
-            padding: 12px;
-        }
-        .info-btn:hover {
-            transform: scale(1.05);
-        }
-        .info-btn-icon {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
-
-        /* ==========================================
-           Information Pane (右側詳細パネル)
-        ========================================== */
-        .info-pane {
-            width: 0;
-            height: 100%;
-            background-color: var(--bg-info-pane);
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            z-index: 15;
-            position: relative;
-        }
-        .info-pane.open {
-            width: 360px;
-            border-left: 2px solid var(--border-info-pane);
-        }
-        .info-content {
-            padding: 24px;
-            height: 100%;
+        .detail-pane {
+            flex: 1;
+            min-width: 0;
             overflow-y: auto;
+            padding: 32px clamp(24px, 5vw, 64px);
+            background-color: var(--bg-app-pane);
+            color: var(--text-info-body);
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+        }
+        #detail, #before-use {
+            max-width: 860px;
+            margin-inline: auto;
+        }
+        #detail > h2 {
+            color: var(--text-app-title);
+            line-height: 1.25;
+            margin-bottom: 12px;
+        }
+        .empty-detail {
+            color: var(--text-placeholder-sub);
+        }
+        .app-notice {
+            font-size: 13px;
+            margin-top: 8px;
+        }
+        .detail-pane a:not(.open-app-btn) {
+            color: var(--link-color);
+        }
+        .screenshots {
             display: flex;
-            flex-direction: column;
-            gap: 20px;
-            opacity: 0;
-            transition: opacity 0.2s ease;
+            gap: 12px;
+            overflow-x: auto;
+            margin-top: 24px;
         }
-        .info-pane.open .info-content {
-            opacity: 1;
+        .screenshots a {
+            flex: 0 0 auto;
+            max-width: 100%;
         }
-        
+        .screenshots img {
+            display: block;
+            max-width: 100%;
+            max-height: 220px;
+            border: 1px solid var(--border-info-pane);
+            border-radius: 6px;
+        }
+        .information {
+            display: grid;
+            gap: 16px;
+            padding: 20px;
+            margin-top: 24px;
+            background-color: var(--bg-info-pane);
+            border: 1px solid var(--border-info-pane);
+            border-radius: 6px;
+        }
         .info-title {
             font-size: 20px;
             color: var(--text-info-title);
@@ -384,7 +314,6 @@
             white-space: pre-wrap;
             color: var(--text-info-body);
         }
-        /* ① 権利・ライセンス表記用の装飾ボックス */
         .license-box {
             background-color: rgba(0,0,0,0.02);
             border: 1px solid var(--border-manual);
@@ -392,7 +321,7 @@
             border-radius: 6px;
             font-size: 13px;
             color: var(--text-info-body);
-            white-space: normal; 
+            white-space: normal;
         }
         .license-sub-section {
             margin-bottom: 10px;
@@ -401,12 +330,12 @@
             margin-bottom: 0;
         }
         .license-box strong.box-sub-title {
-            font-size: 11px; 
-            color: var(--text-info-label); 
-            display: block; 
+            font-size: 11px;
+            color: var(--text-info-label);
+            display: block;
             margin-bottom: 4px;
         }
-        
+
         .link-badge {
             display: inline-flex;
             align-items: center;
@@ -417,33 +346,32 @@
         .link-badge:hover {
             text-decoration: underline;
         }
-        
-        /* 共有URLコピーボタンのスタイル定義 */
-        .share-url-btn {
-            display: block;
-            width: 100%;
-            padding: 12px;
-            background-color: #1976d2; /* 青色ベース */
-            color: #ffffff;
-            text-align: center;
-            text-decoration: none;
-            border-radius: 4px;
-            font-weight: bold;
-            font-size: 14px;
-            border: none;
-            cursor: pointer;
-            transition: background-color 0.2s;
-            margin-top: auto; /* ダウンロードボタンの一歩上に押し上げる */
-            flex-shrink: 0;
+
+        .reference-list {
+            padding-left: 16px;
         }
-        .share-url-btn:hover {
-            background-color: #1565c0;
+        .reference-list li + li {
+            margin-top: 4px;
         }
-        
-        .download-btn {
-            display: block;
-            width: 100%;
-            padding: 14px;
+        .oss-notice {
+            color: var(--text-info-label);
+            font-size: 11px;
+            font-style: italic;
+            margin-top: 4px;
+        }
+        .license-sub-section + .license-sub-section {
+            border-top: 1px dashed var(--border-manual);
+            padding-top: 6px;
+        }
+        .detail-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        .open-app-btn, .share-url-btn, .download-btn {
+            display: inline-block;
+            padding: 10px 16px;
             background-color: var(--bg-download);
             color: var(--text-download);
             text-align: center;
@@ -454,412 +382,92 @@
             border: none;
             cursor: pointer;
             transition: background-color 0.2s;
-            margin-top: 8px; /* 共有ボタンとのすき間 */
-            flex-shrink: 0;
         }
-        .download-btn:hover {
+        .open-app-btn {
+            margin-top: 16px;
+        }
+        .open-app-btn:hover, .download-btn:hover {
             background-color: var(--bg-download-hover);
         }
-        
-        .empty-info-msg {
-            color: var(--text-placeholder-sub);
-            font-style: italic;
-            text-align: center;
-            margin-top: 40px;
-            font-size: 13px;
+        .share-url-btn {
+            background-color: #1976d2;
         }
+        .share-url-btn:hover {
+            background-color: #1565c0;
+        }
+        .share-url-btn.copied {
+            background-color: #4caf50;
+        }
+        #before-use {
+            padding: 20px;
+            margin-top: 32px;
+            background-color: var(--bg-info-pane);
+            border: 1px solid var(--border-info-pane);
+            border-radius: 6px;
+        }
+        #before-use h2 {
+            color: var(--text-info-title);
+            font-size: 18px;
+            margin-bottom: 8px;
+        }
+        #before-use ul {
+            padding-left: 1.25em;
+        }
+        #before-use li + li {
+            margin-top: 8px;
+        }
+        @media (max-width: 799px) {
+            body, html {
+                height: auto;
+                overflow: visible;
+            }
+            .container {
+                display: block;
+                height: auto;
+            }
+            .list-pane {
+                width: 100%;
+                height: auto;
+                border-right: none;
+                border-bottom: 2px solid var(--border-list-pane);
+            }
+            .app-list, .detail-pane {
+                overflow: visible;
+            }
+            .detail-pane {
+                padding: 24px 16px;
+            }
+        }
+
     </style>
 </head>
 <body>
-
     <div class="container">
-        
-        <div class="list-pane" id="listPane">
+        <aside class="list-pane" aria-labelledby="portalTitle">
             <div class="search-container">
-                <span class="search-label">Open-Prompted Anime Tools</span>
-                <input type="text" class="search-input" id="searchInput" placeholder="アプリ名、説明、タグで検索...">
+                <h1 class="search-label" id="portalTitle">Open-Prompted Anime Tools</h1>
+                <input type="search" class="search-input" id="searchInput" aria-label="アプリを検索" placeholder="アプリ名、説明、タグで検索...">
             </div>
-            
-            <div class="app-list" id="appList">
-            </div>
-            
-            <!-- ② スイッチ部分を修正（ボタンを横幅圧縮し、横にリンクボタンを追加） -->
+            <div class="app-list" id="appList"></div>
             <div class="theme-switch-container">
-                <button class="theme-btn" id="themeBtn">🌙 ダークテーマ</button>
-                <a href="https://github.com/opentoonz/ai_tools/blob/main/CONTRIBUTING.md" target="_blank" class="contrib-btn">🚀 アプリを追加</a>
+                <button type="button" class="theme-btn" id="themeBtn">🌙 ダークテーマ</button>
+                <a href="https://github.com/open-anime-tools/open-anime-tools.github.io/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" class="contrib-btn">🚀 アプリを追加</a>
             </div>
-            
-            <!-- 💡 変更：ここにあった toggle-list-btn ボタンを下の app-pane の中へ引っ越し -->
-        </div>
-        
-        <div class="app-pane">
-            <!-- 💡 変更：ここに配置することで、List Paneの「overflow: hidden」の影響を受けずに常時表示されます -->
-            <button class="toggle-list-btn" id="toggleListBtn" title="リストを折りたたむ">◀</button>
+        </aside>
 
-            <div class="welcome-placeholder" id="welcomePlaceholder">
-                <h2>Application Pane</h2>
-                <p>左のリストからWebアプリケーションを選択してください。</p>
-            </div>
-            <iframe class="app-viewer" id="appViewer" src=""></iframe>
-            
-            <button class="info-btn" id="infoBtn" title="Information">
-                <img src="info.svg" alt="Info" class="info-btn-icon">
-            </button>
-        </div>
-        
-        <div class="info-pane" id="infoPane">
-            <div class="info-content" id="infoContent">
-            </div>
-        </div>
-        
+        <main id="detailPane" class="detail-pane">
+            <div id="detail"></div>
+            <section id="before-use">
+                <h2>ご利用の前に</h2>
+                <ul>
+                    <li>アプリは、ブラウザの機能（CSP）を使って、外部との通信をできる限り制限しています（許可しているのは、登録したライブラリを CDN から読み込む通信だけです）。ただし、ブラウザの仕組み上、すべての送信を止めきれるわけではありません。</li>
+                    <li>アプリのコードは、投稿者が AI を使って作ったものです。運営者は、通信の制限が効いているかなどを自動で検査していますが、コードの中身までは確認していません。</li>
+                    <li>このサイトのアプリは、すべて同じサイトの上で動きます。そのため、あるアプリがブラウザに保存したデータ（自動保存した作業の内容など）は、このサイトのほかのアプリからも読み書きできます。人に見られて困るデータは、アプリに保存したままにしないでください。</li>
+                </ul>
+            </section>
+        </main>
     </div>
-
     <script src="./apps/apps-index.js"></script>
-    <script>
-        let appsData = [];
-
-        function escapeHtml(value) {
-            return String(value).replace(/[&<>"']/g, ch => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-            }[ch]));
-        }
-
-        // meta.json の URL を検証する。
-        function safeUrl(raw) {
-            if (typeof raw !== 'string' || raw.trim() === '') return null;
-            let u;
-            try {
-                u = new URL(raw.trim(), window.location.href);
-            } catch (e) {
-                return null;
-            }
-            if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
-            if (u.protocol === 'file:' && window.location.protocol === 'file:') return u.href;
-            return null;
-        }
-
-        // manual は改行用の <br> のみ許可する。
-        function renderManual(text) {
-            return escapeHtml(text || '').replace(/&lt;br\s*\/?&gt;/gi, '<br>');
-        }
-
-        function renderLink(rawUrl, label) {
-            const url = safeUrl(rawUrl);
-            const text = escapeHtml(label);
-            return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="link-badge">${text}</a>` : text;
-        }
-
-        function initPlatform() {
-            if (typeof globalAppsData !== 'undefined') {
-                appsData = globalAppsData;
-            } else {
-                console.error("Error: apps/apps-index.js not found.");
-                return;
-            }
-            
-            appsData.forEach(app => {
-                app.iframeUrl = `./apps/${app.id}/index.html`;
-            });
-            
-            renderAppList();
-
-            const urlParams = new URLSearchParams(window.location.search);
-            const initialAppId = urlParams.get('app');
-            if (initialAppId) {
-                const targetApp = appsData.find(app => app.id === initialAppId);
-                if (targetApp) {
-                    selectApp(targetApp);
-                    infoPane.classList.add('open');
-                    isInfoOpen = true;
-                }
-            }
-        }
-
-        window.onload = initPlatform;
-
-        let selectedApp = null;
-        let isListCollapsed = false;
-        let isInfoOpen = false;
-        let currentTheme = "light";
-
-        const listPane = document.getElementById('listPane');
-        const toggleListBtn = document.getElementById('toggleListBtn');
-        const appList = document.getElementById('appList');
-        const searchInput = document.getElementById('searchInput');
-        const appViewer = document.getElementById('appViewer');
-        const welcomePlaceholder = document.getElementById('welcomePlaceholder');
-        const infoBtn = document.getElementById('infoBtn');
-        const themeBtn = document.getElementById('themeBtn');
-        const infoPane = document.getElementById('infoPane');
-        const infoContent = document.getElementById('infoContent');
-
-        toggleListBtn.addEventListener('click', () => {
-            isListCollapsed = !isListCollapsed;
-            if (isListCollapsed) {
-                listPane.classList.add('collapsed');
-                toggleListBtn.innerText = '▶';
-            } else {
-                listPane.classList.remove('collapsed');
-                toggleListBtn.innerText = '◀';
-            }
-        });
-
-        themeBtn.addEventListener('click', () => {
-            if (currentTheme === "light") {
-                document.documentElement.setAttribute('data-theme', 'dark');
-                themeBtn.innerText = "☀️ ライトテーマ";
-                currentTheme = "dark";
-            } else {
-                document.documentElement.removeAttribute('data-theme');
-                themeBtn.innerText = "🌙 ダークテーマ";
-                currentTheme = "light";
-            }
-        });
-
-        infoBtn.addEventListener('click', () => {
-            isInfoOpen = !isInfoOpen;
-            if (isInfoOpen) {
-                infoPane.classList.add('open');
-            } else {
-                infoPane.classList.remove('open');
-            }
-        });
-
-        searchInput.addEventListener('input', (e) => {
-            renderAppList(e.target.value);
-        });
-
-        function renderAppList(keyword = '') {
-            appList.innerHTML = '';
-            const lowerKeyword = keyword.toLowerCase().trim();
-
-            const filteredApps = appsData.filter(app => {
-                if (!lowerKeyword) return true;
-                return (
-                    app.name.toLowerCase().includes(lowerKeyword) ||
-                    app.shortDescription.toLowerCase().includes(lowerKeyword) ||
-                    app.tags.some(tag => tag.toLowerCase().includes(lowerKeyword)) ||
-                    (app.searchKeywords && app.searchKeywords.some(key => key.toLowerCase().includes(lowerKeyword)))
-                );
-            });
-
-            if (filteredApps.length === 0) {
-                appList.innerHTML = '<p style="font-size:13px; text-align:center; padding-top:20px; opacity: 0.7;">該当なし</p>';
-                return;
-            }
-
-            filteredApps.forEach(app => {
-                const item = document.createElement('div');
-                item.className = 'app-item';
-                if (selectedApp && selectedApp.id === app.id) item.classList.add('active');
-
-                const tagsHtml = app.tags.map(tag => `<span class="tag">${escapeHtml(tag)}</span>`).join('');
-                item.innerHTML = `
-                    <h4>${escapeHtml(app.name)}</h4>
-                    <p>${escapeHtml(app.shortDescription.substring(0, 45))}...</p>
-                    <div class="tag-container">${tagsHtml}</div>
-                `;
-                item.addEventListener('click', () => selectApp(app));
-                appList.appendChild(item);
-            });
-        }
-
-        function selectApp(app) {
-            selectedApp = app;
-            renderAppList(searchInput.value);
-            welcomePlaceholder.style.display = 'none';
-            appViewer.src = app.iframeUrl;
-            appViewer.classList.add('active');
-            renderInfoPane(app);
-
-            if (window.location.protocol !== 'file:') {
-                const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + '?app=' + app.id;
-                window.history.replaceState({ path: newUrl }, '', newUrl);
-            }
-        }
-
-        function renderInfoPane(app) {
-            if (!app) {
-                infoContent.innerHTML = '<div class="empty-info-msg">アプリケーションが選択されていません。</div>';
-                return;
-            }
-            
-            let panelHtml = `
-                <h3 class="info-title">Information</h3>
-                <div class="info-section"><span class="section-label">説明</span><div class="section-body">${escapeHtml(app.shortDescription)}</div></div>
-                <div class="info-section"><span class="section-label">マニュアル</span><div class="manual-box">${renderManual(app.manual)}</div></div>
-            `;
-
-            if (app.author) {
-                panelHtml += `<div class="info-section"><span class="section-label">作者</span><div class="section-body">${escapeHtml(app.author)}</div></div>`;
-            }
-
-            const aiList = (Array.isArray(app.aiInfo) ? app.aiInfo : [app.aiInfo])
-                .filter(ai => ai && typeof ai.model === 'string' && ai.model.trim() !== '');
-            if (aiList.length > 0) {
-                const aiText = aiList.map(ai => escapeHtml(ai.model) +
-                    (typeof ai.version === 'string' && ai.version.trim() !== '' ? ` (${escapeHtml(ai.version)})` : '')).join('、');
-                panelHtml += `<div class="info-section"><span class="section-label">AIモデル</span><div class="section-body">${aiText}</div></div>`;
-            }
-
-            if (app.promptUrl && app.promptUrl.trim() !== "") {
-                panelHtml += `
-                    <div class="info-section">
-                        <span class="section-label">プロンプト</span>
-                        <div class="section-body">
-                            ${renderLink(app.promptUrl, '🔗 プロンプトと対話リンク')}
-                        </div>
-                    </div>
-                `;
-            }
-
-            if (app.referencedOSS && app.referencedOSS.length > 0) {
-                const ossListHtml = app.referencedOSS.map(oss => `
-                    <li style="margin-bottom: 4px;">
-                        ${renderLink(oss.url, oss.name)} (${escapeHtml(oss.license)})
-                    </li>
-                `).join('');
-                
-                panelHtml += `
-                    <div class="info-section">
-                        <span class="section-label">参考OSS (ライセンス準拠)</span>
-                        <div class="section-body">
-                            <ul style="padding-left: 16px; margin-top: 4px; font-size: 12px;">${ossListHtml}</ul>
-                        </div>
-                    </div>
-                `;
-            }
-
-            if (app.referenceArticles && app.referenceArticles.length > 0) {
-                const articlesListHtml = app.referenceArticles.map(art => `
-                    <li style="margin-bottom: 4px;">
-                        ${renderLink(art.url, art.title)}
-                    </li>
-                `).join('');
-                
-                panelHtml += `
-                    <div class="info-section">
-                        <span class="section-label">参考記事・ブログ</span>
-                        <div class="section-body">
-                            <ul style="padding-left: 16px; margin-top: 4px; font-size: 12px;">${articlesListHtml}</ul>
-                        </div>
-                    </div>
-                `;
-            }
-
-            let codeLicenseNotice = `・AI生成部分：著作権不発生 (プラットフォーム規定)<br>・人間手直し部分：<strong>0BSD ライセンス</strong>`;
-            if (app.referencedOSS && app.referencedOSS.length > 0) {
-                codeLicenseNotice += `<div style="font-size: 11px; margin-top: 4px; color: #cc0000; font-style: italic; line-height: 1.3;">※上記の参考OSSに依拠するコード部分には、該当するOSSのライセンスが優先して適用されます。</div>`;
-            }
-
-            let licenseBoxContent = `
-                <div class="license-sub-section">
-                    <strong class="box-sub-title">【ソースコード】</strong>
-                    <div style="line-height: 1.4;">${codeLicenseNotice}</div>
-                </div>
-            `;
-
-            if (app.promptUrl && app.promptUrl.trim() !== "") {
-                const authorName = app.author ? app.author : 'NameOfLicenser';
-                const rawLicense = app.promptLicense ? app.promptLicense.trim() : '';
-                let licenseLinkHtml = escapeHtml(rawLicense);
-
-                if (rawLicense.toUpperCase().includes('CC BY 4.0')) {
-                    licenseLinkHtml = `<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" class="link-badge">Licensed under CC BY 4.0</a>`;
-                } else if (rawLicense.toUpperCase().includes('CC0')) {
-                    licenseLinkHtml = `<a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer" class="link-badge">Licensed under CC0 1.0</a>`;
-                }
-
-                const finalPromptLicenseNotice = `©${escapeHtml(authorName)} (${licenseLinkHtml})`;
-
-                licenseBoxContent += `
-                    <div class="license-sub-section" style="margin-top: 8px; border-top: 1px dashed var(--border-manual); padding-top: 6px;">
-                        <strong class="box-sub-title">【プロンプト】</strong>
-                        <div style="line-height: 1.4;">${finalPromptLicenseNotice}</div>
-                    </div>
-                `;
-            }
-
-            panelHtml += `
-                <div class="info-section">
-                    <span class="section-label">権利・ライセンス表記</span>
-                    <div class="license-box">
-                        ${licenseBoxContent}
-                    </div>
-                </div>
-            `;
-            
-            const currentHost = window.location.host ? window.location.protocol + "//" + window.location.host : "https://opentoonz.github.io";
-            const shareUrl = currentHost + window.location.pathname + '?app=' + app.id;
-            
-            panelHtml += `
-                <button class="share-url-btn">📋 共有URLをコピー</button>
-                <button class="download-btn">📥 ダウンロード</button>
-            `;
-
-            infoContent.innerHTML = panelHtml;
-            infoContent.querySelector('.share-url-btn').addEventListener('click', e => copyShareUrl(shareUrl, e.currentTarget));
-            infoContent.querySelector('.download-btn').addEventListener('click', () => downloadApp(app.id));
-        }
-
-        window.copyShareUrl = function(url, buttonElement) {
-            navigator.clipboard.writeText(url).then(() => {
-                const originalText = buttonElement.innerText;
-                buttonElement.innerText = "✅ コピーしました！";
-                const originalBg = buttonElement.style.backgroundColor;
-                buttonElement.style.backgroundColor = "#4caf50";
-                
-                setTimeout(() => {
-                    buttonElement.innerText = originalText;
-                    buttonElement.style.backgroundColor = originalBg;
-                }, 2000);
-            }).catch(err => {
-                console.error("URLのコピーに失敗しました:", err);
-                alert("URLのコピーに失敗しました。");
-            });
-        };
-
-        async function downloadApp(appId) {
-            const app = appsData.find(a => a.id === appId);
-            if (!app) return;
-
-            if (app.downloadUrl && app.downloadUrl.trim() !== "") {
-                const url = safeUrl(app.downloadUrl);
-                if (!url) {
-                    alert('ダウンロードURLが不正です。');
-                    return;
-                }
-                window.open(url, '_blank', 'noopener');
-                return;
-            }
-
-            if (window.location.protocol === 'file:') {
-                alert("【ブラウザの安全制限】\\nPC上で直接HTMLを開いている状態（file:///）では、ダウンロードボタンは動作しません。\\nGitHub Pages（https://...）に公開されたWebサイト上では、何も設定をせずとも正常にダウンロードが可能です。");
-                return;
-            }
-
-            try {
-                const response = await fetch(app.iframeUrl);
-                if (!response.ok) throw new Error("ネットワーク応答が正常ではありません。");
-                const htmlText = await response.text();
-
-                const blob = new Blob([htmlText], { type: 'text/html' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${app.id}.html`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-            } catch (error) {
-                console.error("ダウンロードに失敗しました:", error);
-                alert("アプリケーションのダウンロードに失敗しました。");
-            }
-        }
-
-        renderAppList();
-        renderInfoPane(null);
-    </script>
+    <script src="./portal.js"></script>
 </body>
 </html>

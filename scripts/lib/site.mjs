@@ -2,7 +2,7 @@ import { constants, copyFile, lstat, mkdir, readFile, readdir, writeFile } from 
 import { dirname, join } from 'node:path';
 import { checkAppsRoot, checkFiles, META_FIELDS } from './opat-core.mjs';
 
-export const ROOT_FILES = ['index.html', 'info.svg'];
+export const ROOT_FILES = ['index.html', 'portal.js'];
 
 export function buildAppsIndex(apps) {
   const data = [...apps].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
